@@ -24,11 +24,17 @@ if ($jam >= 6 && $jam < 14) {
     $shift_color = "text-blue-400"; $shift_bg = "bg-blue-500/10 border-blue-500/30";
 }
 
-$qGood = mysqli_query($conn, "SELECT SUM($K_LQTY) as total FROM $T_LOG WHERE DATE($K_LTGL) = '$today'");
+$stmtGood = mysqli_prepare($conn, "SELECT SUM($K_LQTY) as total FROM $T_LOG WHERE DATE($K_LTGL) = ?");
+mysqli_stmt_bind_param($stmtGood, "s", $today);
+mysqli_stmt_execute($stmtGood);
+$qGood = mysqli_stmt_get_result($stmtGood);
 $dGood = mysqli_fetch_assoc($qGood);
 $totalGood = $dGood['total'] ?? 0;
 
-$qReject = mysqli_query($conn, "SELECT SUM($K_REJQTY) as total FROM $T_REJECT WHERE $K_REJTGL = '$today'");
+$stmtReject = mysqli_prepare($conn, "SELECT SUM($K_REJQTY) as total FROM $T_REJECT WHERE $K_REJTGL = ?");
+mysqli_stmt_bind_param($stmtReject, "s", $today);
+mysqli_stmt_execute($stmtReject);
+$qReject = mysqli_stmt_get_result($stmtReject);
 if (!$qReject) { $totalReject = 0; } else { $dReject = mysqli_fetch_assoc($qReject); $totalReject = $dReject['total'] ?? 0; }
 
 $totalDiperiksa = $totalGood + $totalReject;
@@ -38,7 +44,7 @@ $yieldAlert = $yieldRate < 98;
 // Ambil jenis cacat untuk dropdown modal edit
 $jenisOptions = ['Kerusakan Fisik', 'Salah Ukuran', 'Cacat Permukaan', 'Salah Warna', 'Tidak Berfungsi'];
 
-$qLog = mysqli_query($conn,
+$stmtLog = mysqli_prepare($conn,
     "SELECT r.$K_REJID as id_reject,
             r.$K_REJQTY as jumlah, r.$K_REJJENIS as jenis, r.$K_REJKET as ket,
             r.$K_REJTGL as tanggal,
@@ -48,15 +54,21 @@ $qLog = mysqli_query($conn,
      LEFT JOIN $T_LOG p      ON r.$K_REJLPID    = p.$K_LID
      LEFT JOIN $T_PRODUCT pr ON p.$K_LPID        = pr.$K_PID
      LEFT JOIN $T_STASIUN s  ON r.$K_REJSTASID   = s.$K_SID
-     WHERE r.$K_REJTGL = '$today'
+     WHERE r.$K_REJTGL = ?
      ORDER BY r.$K_REJID DESC LIMIT 30"
 );
+mysqli_stmt_bind_param($stmtLog, "s", $today);
+mysqli_stmt_execute($stmtLog);
+$qLog = mysqli_stmt_get_result($stmtLog);
 
-$qBreakdown = mysqli_query($conn,
+$stmtBreakdown = mysqli_prepare($conn,
     "SELECT $K_REJJENIS as jenis, SUM($K_REJQTY) as total
-     FROM $T_REJECT WHERE $K_REJTGL = '$today'
+     FROM $T_REJECT WHERE $K_REJTGL = ?
      GROUP BY $K_REJJENIS ORDER BY total DESC"
 );
+mysqli_stmt_bind_param($stmtBreakdown, "s", $today);
+mysqli_stmt_execute($stmtBreakdown);
+$qBreakdown = mysqli_stmt_get_result($stmtBreakdown);
 
 $colorMap = [
     'Kerusakan Fisik' => ['bar'=>'bg-red-500',    'badge'=>'bg-red-500/15 text-red-400'],

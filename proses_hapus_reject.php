@@ -20,11 +20,13 @@ if ($id_reject <= 0) {
     exit;
 }
 
-$sql = "DELETE FROM $T_REJECT WHERE $K_REJID = $id_reject";
+$stmt = mysqli_prepare($conn, "DELETE FROM $T_REJECT WHERE $K_REJID = ?");
+mysqli_stmt_bind_param($stmt, "i", $id_reject);
 
-if (mysqli_query($conn, $sql)) {
+if (mysqli_stmt_execute($stmt)) {
     header("Location: dashboard_qc.php?success=hapus");
 } else {
     header("Location: dashboard_qc.php?error=db");
 }
+mysqli_stmt_close($stmt);
 exit;

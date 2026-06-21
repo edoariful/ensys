@@ -30,57 +30,70 @@ $qProduksi = mysqli_query($conn,
 );
 if (!$qProduksi) $qProduksi = false;
 
-// Proses form submit
+// Proses form submit - prepared statement
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $jumlah_reject = (int) $_POST['jumlah_reject'];
-    $jenis_reject  = mysqli_real_escape_string($conn, $_POST['jenis_reject']);
-    $keterangan    = mysqli_real_escape_string($conn, $_POST['keterangan'] ?? '');
-    $id_produksi   = (int) $_POST['id_produksi'];
-    $id_stasiun    = (int) $_POST['id_stasiun'];
+    $jumlah_reject = (int) ($_POST['jumlah_reject'] ?? 0);
+    $jenis_reject  = $_POST['jenis_reject'] ?? '';
+    $keterangan    = $_POST['keterangan'] ?? '';
+    $id_produksi   = (int) ($_POST['id_produksi'] ?? 0);
+    $id_stasiun    = (int) ($_POST['id_stasiun'] ?? 0);
 
-    $sql = "INSERT INTO $T_REJECT ($K_REJQTY, $K_REJJENIS, $K_REJKET, $K_REJTGL, $K_REJLPID, $K_REJSTASID)
-            VALUES ('$jumlah_reject', '$jenis_reject', '$keterangan', '$today', '$id_produksi', '$id_stasiun')";
-
-   if (mysqli_query($conn, $sql)) {
-    // PERBAIKAN: Kurangi stok produk berdasarkan id_produksi yang dipilih
-    // Ambil dulu id_produk dari tabel produksi
-    $qCariProduk = mysqli_query($conn,
-        "SELECT $K_LPID as id_produk FROM $T_LOG WHERE $K_LID = '$id_produksi'"
+    $stmtInsert = mysqli_prepare($conn,
+        "INSERT INTO $T_REJECT ($K_REJQTY, $K_REJJENIS, $K_REJKET, $K_REJTGL, $K_REJLPID, $K_REJSTASID)
+         VALUES (?, ?, ?, ?, ?, ?)"
     );
-    $dataProduk = mysqli_fetch_assoc($qCariProduk);
-    
-    if ($dataProduk) {
-        $id_produk = $dataProduk['id_produk'];
-        // Kurangi stok sesuai jumlah reject
-        mysqli_query($conn,
-            "UPDATE $T_PRODUCT SET $K_PSTOK = $K_PSTOK - '$jumlah_reject' 
-             WHERE $K_PID = '$id_produk' AND $K_PSTOK >= '$jumlah_reject'"
-        );
+    mysqli_stmt_bind_param($stmtInsert, "isssii", $jumlah_reject, $jenis_reject, $keterangan, $today, $id_produksi, $id_stasiun);
+
+    if (mysqli_stmt_execute($stmtInsert)) {
+        // Kurangi stok produk berdasarkan id_produksi yang dipilih
+        $stmtCari = mysqli_prepare($conn, "SELECT $K_LPID as id_produk FROM $T_LOG WHERE $K_LID = ?");
+        mysqli_stmt_bind_param($stmtCari, "i", $id_produksi);
+        mysqli_stmt_execute($stmtCari);
+        $qCariProduk = mysqli_stmt_get_result($stmtCari);
+        $dataProduk = mysqli_fetch_assoc($qCariProduk);
+
+        if ($dataProduk) {
+            $id_produk = $dataProduk['id_produk'];
+            $stmtUpdStok = mysqli_prepare($conn,
+                "UPDATE $T_PRODUCT SET $K_PSTOK = $K_PSTOK - ?
+                 WHERE $K_PID = ? AND $K_PSTOK >= ?"
+            );
+            mysqli_stmt_bind_param($stmtUpdStok, "iii", $jumlah_reject, $id_produk, $jumlah_reject);
+            mysqli_stmt_execute($stmtUpdStok);
+            mysqli_stmt_close($stmtUpdStok);
+        }
+        mysqli_stmt_close($stmtCari);
+
+        header("Location: reject.php?pesan=berhasil");
+        exit;
+    } else {
+        $error = mysqli_stmt_error($stmtInsert);
     }
-    
-    header("Location: reject.php?pesan=berhasil");
-    exit;
-} else {
-    $error = mysqli_error($conn);
-}
+    mysqli_stmt_close($stmtInsert);
 }
 
-// Total reject hari ini
-$qTotal = mysqli_query($conn, "SELECT SUM($K_REJQTY) as total FROM $T_REJECT WHERE $K_REJTGL = '$today'");
+// Total reject hari ini - prepared statement
+$stmtTotal = mysqli_prepare($conn, "SELECT SUM($K_REJQTY) as total FROM $T_REJECT WHERE $K_REJTGL = ?");
+mysqli_stmt_bind_param($stmtTotal, "s", $today);
+mysqli_stmt_execute($stmtTotal);
+$qTotal = mysqli_stmt_get_result($stmtTotal);
 $dTotal = $qTotal ? mysqli_fetch_assoc($qTotal) : ['total' => 0];
 $totalReject = $dTotal['total'] ?? 0;
 
-// Log reject hari ini
-$qLog = mysqli_query($conn,
+// Log reject hari ini - prepared statement
+$stmtLog = mysqli_prepare($conn,
     "SELECT r.$K_REJQTY as jumlah, r.$K_REJJENIS as jenis, r.$K_REJKET as ket,
             pr.$K_PNAME as nama_produk, s.$K_SNAME as nama_stasiun
      FROM $T_REJECT r
      LEFT JOIN $T_LOG p      ON r.$K_REJLPID    = p.$K_LID
      LEFT JOIN $T_PRODUCT pr ON p.$K_LPID        = pr.$K_PID
      LEFT JOIN $T_STASIUN s  ON r.$K_REJSTASID   = s.$K_SID
-     WHERE r.$K_REJTGL = '$today'
+     WHERE r.$K_REJTGL = ?
      ORDER BY r.$K_REJID DESC"
 );
+mysqli_stmt_bind_param($stmtLog, "s", $today);
+mysqli_stmt_execute($stmtLog);
+$qLog = mysqli_stmt_get_result($stmtLog);
 ?>
 <!DOCTYPE html>
 <html lang="id">

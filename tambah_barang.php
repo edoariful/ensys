@@ -12,21 +12,25 @@ $username = $_SESSION['username'];
 $role     = $_SESSION['role'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nama   = mysqli_real_escape_string($conn, $_POST['nama_barang']);
-    $stok   = (int) $_POST['stok'];
-    $satuan = mysqli_real_escape_string($conn, $_POST['satuan']);
-    $harga  = (int) $_POST['harga_satuan'];
+    $nama   = trim($_POST['nama_barang'] ?? '');
+    $stok   = (int) ($_POST['stok'] ?? 0);
+    $satuan = trim($_POST['satuan'] ?? '');
+    $harga  = (int) ($_POST['harga_satuan'] ?? 0);
     $target = (int) ($_POST['target_harian'] ?? 0);
 
-    $sql = "INSERT INTO $T_PRODUCT ($K_PNAME, $K_PSTOK, $K_PSATUAN, $K_PHARGA, $K_PTARGET)
-            VALUES ('$nama', '$stok', '$satuan', '$harga', '$target')";
+    $stmt = mysqli_prepare($conn,
+        "INSERT INTO $T_PRODUCT ($K_PNAME, $K_PSTOK, $K_PSATUAN, $K_PHARGA, $K_PTARGET)
+         VALUES (?, ?, ?, ?, ?)"
+    );
+    mysqli_stmt_bind_param($stmt, "sisii", $nama, $stok, $satuan, $harga, $target);
 
-    if (mysqli_query($conn, $sql)) {
+    if (mysqli_stmt_execute($stmt)) {
         header("Location: data_barang.php?pesan=berhasil_tambah");
         exit;
     } else {
-        $error = mysqli_error($conn);
+        $error = mysqli_stmt_error($stmt);
     }
+    mysqli_stmt_close($stmt);
 }
 ?>
 <!DOCTYPE html>

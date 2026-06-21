@@ -10,9 +10,12 @@ if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $allowed)) {
 
 $username = $_SESSION['username'];
 $role     = $_SESSION['role'];
-$id       = mysqli_real_escape_string($conn, $_GET['id'] ?? '');
+$id = (int) ($_GET['id'] ?? 0);
 
-$query = mysqli_query($conn, "SELECT * FROM $T_PRODUCT WHERE $K_PID = '$id'");
+$stmtSel = mysqli_prepare($conn, "SELECT * FROM $T_PRODUCT WHERE $K_PID = ?");
+mysqli_stmt_bind_param($stmtSel, "i", $id);
+mysqli_stmt_execute($stmtSel);
+$query = mysqli_stmt_get_result($stmtSel);
 $data  = mysqli_fetch_assoc($query);
 
 if (!$data) {
@@ -21,26 +24,30 @@ if (!$data) {
 }
 
 if (isset($_POST['update'])) {
-    $nama   = mysqli_real_escape_string($conn, $_POST['nama_barang']);
-    $stok   = (int) $_POST['stok'];
-    $harga  = (int) $_POST['harga_satuan'];
-    $satuan = mysqli_real_escape_string($conn, $_POST['satuan']);
+    $nama   = trim($_POST['nama_barang'] ?? '');
+    $stok   = (int) ($_POST['stok'] ?? 0);
+    $harga  = (int) ($_POST['harga_satuan'] ?? 0);
+    $satuan = trim($_POST['satuan'] ?? '');
     $target = (int) ($_POST['target_harian'] ?? 0);
 
-    $sql = "UPDATE $T_PRODUCT SET 
-                $K_PNAME = '$nama', 
-                $K_PSTOK = '$stok', 
-                $K_PHARGA = '$harga', 
-                $K_PSATUAN = '$satuan',
-                $K_PTARGET = '$target'
-            WHERE $K_PID = '$id'";
+    $stmtUpd = mysqli_prepare($conn,
+        "UPDATE $T_PRODUCT SET
+            $K_PNAME = ?,
+            $K_PSTOK = ?,
+            $K_PHARGA = ?,
+            $K_PSATUAN = ?,
+            $K_PTARGET = ?
+         WHERE $K_PID = ?"
+    );
+    mysqli_stmt_bind_param($stmtUpd, "siisii", $nama, $stok, $harga, $satuan, $target, $id);
 
-    if (mysqli_query($conn, $sql)) {
+    if (mysqli_stmt_execute($stmtUpd)) {
         header("Location: data_barang.php?pesan=berhasil_update");
         exit;
     } else {
-        $error = mysqli_error($conn);
+        $error = mysqli_stmt_error($stmtUpd);
     }
+    mysqli_stmt_close($stmtUpd);
 }
 ?>
 <!DOCTYPE html>

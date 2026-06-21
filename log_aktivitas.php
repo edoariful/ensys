@@ -22,13 +22,9 @@ $filter_tgl = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter_tgl_raw))
     : date('Y-m-d');
 
 // ──────────────────────────────────────────────────────
-// PERBAIKAN 2: Escape id_user sebelum masuk query mentah
-// ──────────────────────────────────────────────────────
-$id_user_safe = mysqli_real_escape_string($conn, $id_user);
-
-// ──────────────────────────────────────────────────────
-// Query log produksi — gunakan DATE() agar kolom DATETIME
-// tetap bisa difilter hanya berdasarkan tanggal saja
+// Query log produksi — prepared statement (aman dari SQL Injection)
+// gunakan DATE() agar kolom DATETIME tetap bisa difilter
+// hanya berdasarkan tanggal saja
 // ──────────────────────────────────────────────────────
 $sqlLog = "SELECT p.$K_LQTY   AS jumlah,
                   p.$K_LTGL   AS tanggal,
@@ -37,20 +33,26 @@ $sqlLog = "SELECT p.$K_LQTY   AS jumlah,
                   p.$K_LID    AS id_produksi
            FROM $T_LOG p
            LEFT JOIN $T_PRODUCT pr ON p.$K_LPID = pr.$K_PID
-           WHERE p.$K_LUSER = '$id_user_safe'
-             AND DATE(p.$K_LTGL) = '$filter_tgl'
+           WHERE p.$K_LUSER = ?
+             AND DATE(p.$K_LTGL) = ?
            ORDER BY p.$K_LTGL DESC";
 
-$qLog   = mysqli_query($conn, $sqlLog);
+$stmtLog = mysqli_prepare($conn, $sqlLog);
+mysqli_stmt_bind_param($stmtLog, "is", $id_user, $filter_tgl);
+mysqli_stmt_execute($stmtLog);
+$qLog   = mysqli_stmt_get_result($stmtLog);
 $errLog = mysqli_error($conn); // tangkap error MySQL jika ada
 
-// Total produksi pada tanggal yang difilter
+// Total produksi pada tanggal yang difilter - prepared statement
 $sqlTotal = "SELECT SUM($K_LQTY) AS total
              FROM $T_LOG
-             WHERE $K_LUSER = '$id_user_safe'
-               AND DATE($K_LTGL) = '$filter_tgl'";
+             WHERE $K_LUSER = ?
+               AND DATE($K_LTGL) = ?";
 
-$qTotal       = mysqli_query($conn, $sqlTotal);
+$stmtTotal = mysqli_prepare($conn, $sqlTotal);
+mysqli_stmt_bind_param($stmtTotal, "is", $id_user, $filter_tgl);
+mysqli_stmt_execute($stmtTotal);
+$qTotal       = mysqli_stmt_get_result($stmtTotal);
 $dTotal       = mysqli_fetch_assoc($qTotal);
 $totalHariIni = $dTotal['total'] ?? 0;
 

@@ -34,13 +34,16 @@ $qTarget = mysqli_query($conn, "SELECT SUM($K_PTARGET) as total_target FROM $T_P
 $dTarget  = mysqli_fetch_assoc($qTarget);
 $totalTarget = $dTarget['total_target'] ?? 0;
 
-// ── 2. Total hasil produksi HARI INI oleh operator ini ─────────────────────
-$qHasil = mysqli_query($conn,
+// ── 2. Total hasil produksi HARI INI oleh operator ini (prepared statement) ──
+$stmtHasil = mysqli_prepare($conn,
     "SELECT SUM(p.$K_LQTY) as total_hasil
      FROM $T_LOG p
-     WHERE p.$K_LUSER = '$id_user'
-       AND DATE(p.$K_LTGL) = '$today'"
+     WHERE p.$K_LUSER = ?
+       AND DATE(p.$K_LTGL) = ?"
 );
+mysqli_stmt_bind_param($stmtHasil, "is", $id_user, $today);
+mysqli_stmt_execute($stmtHasil);
+$qHasil      = mysqli_stmt_get_result($stmtHasil);
 $dHasil      = mysqli_fetch_assoc($qHasil);
 $totalHasil  = $dHasil['total_hasil'] ?? 0;
 
@@ -48,19 +51,22 @@ $totalHasil  = $dHasil['total_hasil'] ?? 0;
 $sisaTarget  = max(0, $totalTarget - $totalHasil);
 $pctCapai    = $totalTarget > 0 ? min(100, round(($totalHasil / $totalTarget) * 100)) : 0;
 
-// ── 4. Log aktivitas HARI INI oleh operator ini ─────────────────────────────
-$qLog = mysqli_query($conn,
+// ── 4. Log aktivitas HARI INI oleh operator ini (prepared statement) ────────
+$stmtLog = mysqli_prepare($conn,
     "SELECT p.$K_LQTY as jumlah,
             p.$K_LTGL as tanggal,
             pr.$K_PNAME as nama_produk,
             p.$K_LSTATUS as status
      FROM $T_LOG p
      LEFT JOIN $T_PRODUCT pr ON p.$K_LPID = pr.$K_PID
-     WHERE p.$K_LUSER = '$id_user'
-       AND DATE(p.$K_LTGL) = '$today'
+     WHERE p.$K_LUSER = ?
+       AND DATE(p.$K_LTGL) = ?
      ORDER BY p.$K_LTGL DESC
      LIMIT 20"
 );
+mysqli_stmt_bind_param($stmtLog, "is", $id_user, $today);
+mysqli_stmt_execute($stmtLog);
+$qLog = mysqli_stmt_get_result($stmtLog);
 ?>
 <!DOCTYPE html>
 <html lang="id">
